@@ -206,7 +206,7 @@ public sealed partial class ChannelPlot : UserControl, IDisposable
         float x = width - textWidth - pad - 2f;
         float y = 2f;
 
-        ds.FillRoundedRectangle(x - pad, y, textWidth + 2 * pad, (float)bounds.Height, 3f, p.ValueBackground);
+        ds.FillRoundedRectangle(x - pad, y, textWidth + 2 * pad, (float)bounds.Height, 3f, 3f, p.ValueBackground);
         ds.DrawTextLayout(layout, x, y, p.Trace);
     }
 
