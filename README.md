@@ -7,6 +7,7 @@ A PySide6 desktop app for continuous, multi-channel analog data acquisition with
 - Auto-detects NI-DAQmx devices, with manual entry as a fallback
 - Per-channel enable/disable via checkboxes next to each live trace
 - Live plot per channel with adjustable time window and Y-axis range
+- Each trace prints its current voltage in its top-right corner (mean of the last 0.25 s, updated 4 times a second so it can be read)
 - Continuous acquisition at a fixed rate (500,000 S/s/channel by default), streamed to temporary per-channel files every 10 seconds so full-rate data is never held entirely in RAM
 - Background merge of temp files into a single `.npz` output file on stop, so the GUI never blocks on I/O
 - Only selected channels are added to the DAQmx task, avoiding multiplexer ghosting from unused floating inputs
@@ -37,7 +38,7 @@ python main.py
 
 ## Configuration
 
-All tunable parameters (sample rate, chunk size, flush interval, plot refresh rate, display decimation rate, time window and Y-range limits) live in [config.py](config.py).
+All tunable parameters (sample rate, chunk size, flush interval, plot refresh rate, display decimation rate, live voltage refresh and averaging, time window and Y-range limits) live in [config.py](config.py).
 
 ## Project Structure
 

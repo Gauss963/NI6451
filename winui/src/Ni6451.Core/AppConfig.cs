@@ -73,6 +73,19 @@ public static class AppConfig
     /// </summary>
     public const int MaxPlotPoints = 2000;
 
+    /// <summary>
+    /// How often the voltage printed on each live trace changes. Four times a second: the trace
+    /// itself redraws at 20 fps, but a number changing that fast cannot be read.
+    /// </summary>
+    public const int LiveValueRefreshMs = 250;
+
+    /// <summary>
+    /// Span the printed voltage is averaged over, ending at the newest sample. Equal to the
+    /// refresh interval, so each number covers the data that arrived since the previous one and
+    /// noise does not make the last digit jump on every refresh.
+    /// </summary>
+    public const int LiveValueAverageMs = 250;
+
     public const int MinWindowSec = 1;
     public const int MaxWindowSec = 30;
     public const int DefaultWindowSec = 5;

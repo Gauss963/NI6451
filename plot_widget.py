@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from config import (
     N_CHANNELS, RATE, PLOT_REFRESH_MS, DISPLAY_RATE_HZ, MAX_PLOT_POINTS,
+    LIVE_VALUE_REFRESH_MS, LIVE_VALUE_AVERAGE_MS,
     MIN_WINDOW_SEC, MAX_WINDOW_SEC, DEFAULT_WINDOW_SEC,
     MIN_Y_RANGE, MAX_Y_RANGE, DEFAULT_Y_RANGE,
 )
@@ -34,6 +35,8 @@ from channel_plot import ChannelPlot
 
 DECIMATION_STRIDE = max(1, RATE // DISPLAY_RATE_HZ)
 BUFFER_CAPACITY = MAX_WINDOW_SEC * DISPLAY_RATE_HZ
+FRAMES_PER_LIVE_VALUE = max(1, LIVE_VALUE_REFRESH_MS // PLOT_REFRESH_MS)
+LIVE_VALUE_SAMPLES = max(1, DISPLAY_RATE_HZ * LIVE_VALUE_AVERAGE_MS // 1000)
 
 
 class LiveTraceWidget(QWidget):
@@ -43,6 +46,7 @@ class LiveTraceWidget(QWidget):
         self.window_sec = DEFAULT_WINDOW_SEC
         self.active_channels = []   # AI channel numbers currently being acquired, ascending
         self.buffer = None          # RollingBuffer, sized once acquisition starts
+        self._frames_since_live_value = 0
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -112,6 +116,7 @@ class LiveTraceWidget(QWidget):
         self.buffer = RollingBuffer(len(self.active_channels), BUFFER_CAPACITY)
         for cp in self.channel_plots:
             cp.clear()
+        self._frames_since_live_value = FRAMES_PER_LIVE_VALUE  # print the voltages on the first frame
         self._timer.start()
 
     def stop(self):
@@ -152,6 +157,15 @@ class LiveTraceWidget(QWidget):
         n = data.shape[1]
         if n == 0:
             return
+
+        # The printed voltage changes only every LIVE_VALUE_REFRESH_MS, and is the
+        # mean of the newest display-rate samples (before the stride below).
+        self._frames_since_live_value += 1
+        if self._frames_since_live_value >= FRAMES_PER_LIVE_VALUE:
+            self._frames_since_live_value = 0
+            live_values = data[:, -LIVE_VALUE_SAMPLES:].mean(axis=1)
+            for i, ch in enumerate(self.active_channels):
+                self.channel_plots[ch].set_live_value(live_values[i])
 
         # Cap the number of points actually rendered, regardless of the
         # selected time window -- keeps redraw cost (and GIL contention

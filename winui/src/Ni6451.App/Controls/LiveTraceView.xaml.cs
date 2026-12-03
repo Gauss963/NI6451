@@ -24,9 +24,17 @@ namespace Ni6451.App.Controls;
 ///     taken under <c>_bufferLock</c>. Crucially the monitor thread is not the hardware
 ///     callback thread: if the UI holds this lock while copying out a 30 s frame, the delay
 ///     lands on the plot, never on the recording.
+///   - Each trace also prints its voltage, averaged over the newest
+///     <see cref="AppConfig.LiveValueAverageMs"/> of display-rate data. That number changes
+///     every <see cref="AppConfig.LiveValueRefreshMs"/> rather than on every frame, so it can
+///     be read while the trace keeps redrawing at full speed.
 /// </summary>
 public sealed partial class LiveTraceView : UserControl, IDisposable
 {
+    /// <summary>Redraws between two updates of the printed voltages.</summary>
+    private static readonly int FramesPerLiveValue
+        = Math.Max(1, AppConfig.LiveValueRefreshMs / AppConfig.PlotRefreshMs);
+
     private readonly ChannelPlot[] _channelPlots = new ChannelPlot[AppConfig.NChannels];
     private readonly DispatcherTimer _timer = new();
     private readonly object _bufferLock = new();
@@ -41,6 +49,7 @@ public sealed partial class LiveTraceView : UserControl, IDisposable
     private double[] _frameScratch = [];
 
     private int _windowSec = AppConfig.DefaultWindowSec;
+    private int _framesSinceLiveValue;
     private bool _disposed;
 
     public LiveTraceView()
@@ -127,6 +136,7 @@ public sealed partial class LiveTraceView : UserControl, IDisposable
         }
 
         foreach (ChannelPlot p in _channelPlots) p.Clear();
+        _framesSinceLiveValue = FramesPerLiveValue;   // print the voltages on the first frame with data
         _timer.Start();
     }
 
@@ -221,6 +231,10 @@ public sealed partial class LiveTraceView : UserControl, IDisposable
 
         if (n == 0) return;
 
+        bool refreshLiveValues = ++_framesSinceLiveValue >= FramesPerLiveValue;
+        if (refreshLiveValues) _framesSinceLiveValue = 0;
+        int liveValueSamples = LiveValue.AverageSampleCount;
+
         // Cap the number of points actually rendered, regardless of the selected time
         // window -- this is what keeps redraw cost bounded even at a 30 s window. The stride
         // rounds up (the Python version truncated), so the cap is a genuine upper bound
@@ -232,6 +246,11 @@ public sealed partial class LiveTraceView : UserControl, IDisposable
         {
             int channel = _activeChannels[c];
             int srcBase = c * n;
+
+            // Averaged from the full display-rate samples, not the strided ones drawn below.
+            if (refreshLiveValues)
+                _channelPlots[channel].SetLiveValue(LiveValue.TailMean(frame.AsSpan(srcBase, n), liveValueSamples));
+
             for (int i = 0, s = 0; i < rendered; i++, s += stride)
                 _renderScratch[i] = frame[srcBase + s];
 
