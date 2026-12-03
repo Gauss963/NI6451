@@ -16,6 +16,9 @@ MAX_PLOT_POINTS = 2000        # hard cap on points actually rendered per channel
                                # regardless of the selected time window -- this is what keeps
                                # redraw cost (and therefore GIL contention with the DAQ callback
                                # thread) bounded even at a 30s window
+LIVE_VALUE_REFRESH_MS = 250   # how often the voltage printed on each trace changes (4/s): the trace
+                               # redraws at 20 fps, but a number changing that fast cannot be read
+LIVE_VALUE_AVERAGE_MS = 250   # span that printed voltage averages over, ending at the newest sample
 
 MIN_WINDOW_SEC = 1
 MAX_WINDOW_SEC = 30

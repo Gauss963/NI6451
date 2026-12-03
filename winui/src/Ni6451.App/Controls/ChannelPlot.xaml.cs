@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Ni6451.Core;
 using Windows.UI;
+using Windows.UI.Text;
 
 namespace Ni6451.App.Controls;
 
@@ -32,9 +33,16 @@ public sealed partial class ChannelPlot : UserControl, IDisposable
 
     private readonly float[] _samples = new float[AppConfig.MaxPlotPoints];
     private readonly CanvasTextFormat _tickFormat = new() { FontSize = 9 };
+    private readonly CanvasTextFormat _valueFormat = new()
+    {
+        FontSize = 12,
+        FontWeight = new FontWeight { Weight = 600 },
+        WordWrapping = CanvasWordWrapping.NoWrap,
+    };
 
     private Palette _palette = Palette.ForTheme(ElementTheme.Light);
     private int _sampleCount;
+    private double _liveValue = double.NaN;
     private double _yRange = AppConfig.DefaultYRange;
     private bool _disposed;
 
@@ -96,9 +104,20 @@ public sealed partial class ChannelPlot : UserControl, IDisposable
         PlotCanvas.Invalidate();
     }
 
+    /// <summary>
+    /// Set the voltage printed in the corner of the plot. Drawn on the next redraw, so call it
+    /// before <see cref="UpdateData"/> in the same frame. Ignored while the channel is off.
+    /// </summary>
+    public void SetLiveValue(double volts)
+    {
+        if (!IsChannelEnabled) return;
+        _liveValue = volts;
+    }
+
     public void Clear()
     {
         _sampleCount = 0;
+        _liveValue = double.NaN;
         PlotCanvas.Invalidate();
     }
 
@@ -117,7 +136,11 @@ public sealed partial class ChannelPlot : UserControl, IDisposable
         // Can fire while the XAML is still being parsed (IsChecked="True" is set in markup),
         // at which point the canvas declared after the checkbox may not exist yet.
         bool enabled = EnableCheckBox?.IsChecked == true;
-        if (!enabled) _sampleCount = 0;
+        if (!enabled)
+        {
+            _sampleCount = 0;
+            _liveValue = double.NaN;
+        }
         if (EnableCheckBox is not null) EnableCheckBox.Opacity = enabled ? 1.0 : 0.55;
         PlotCanvas?.Invalidate();
         EnabledChanged?.Invoke(this, enabled);
@@ -146,8 +169,14 @@ public sealed partial class ChannelPlot : UserControl, IDisposable
         ds.DrawText("0", 2, midY - 7, p.Label, _tickFormat);
         ds.DrawText("-" + top, 2, height - 15, p.Label, _tickFormat);
 
-        if (_sampleCount < 2) return;
+        if (_sampleCount >= 2) DrawTrace(sender, ds, p, enabled, plotLeft, plotWidth, midY, height);
+        if (enabled && !double.IsNaN(_liveValue)) DrawLiveValue(ds, p, width);
+    }
 
+    private void DrawTrace(
+        CanvasControl sender, CanvasDrawingSession ds, Palette p, bool enabled,
+        float plotLeft, float plotWidth, float midY, float height)
+    {
         // x maps sample 0 .. n-1 across the plot area, y maps [-yRange, +yRange] to the
         // full height; the same "window worth of data, fixed symmetric y limits" framing
         // the Matplotlib version used.
@@ -162,6 +191,23 @@ public sealed partial class ChannelPlot : UserControl, IDisposable
 
         using CanvasGeometry geometry = CanvasGeometry.CreatePath(builder);
         ds.DrawGeometry(geometry, enabled ? p.Trace : p.OffTrace, 1.2f);
+    }
+
+    /// <summary>
+    /// The live voltage, top right, over a translucent patch of the plot face so the trace
+    /// cannot run through the digits.
+    /// </summary>
+    private void DrawLiveValue(CanvasDrawingSession ds, Palette p, float width)
+    {
+        using var layout = new CanvasTextLayout(ds, LiveValue.Format(_liveValue), _valueFormat, 0f, 0f);
+        Windows.Foundation.Rect bounds = layout.LayoutBounds;
+        const float pad = 4f;
+        float textWidth = (float)bounds.Width;
+        float x = width - textWidth - pad - 2f;
+        float y = 2f;
+
+        ds.FillRoundedRectangle(x - pad, y, textWidth + 2 * pad, (float)bounds.Height, 3f, p.ValueBackground);
+        ds.DrawTextLayout(layout, x, y, p.Trace);
     }
 
     /// <summary>Keep out-of-range samples on the canvas instead of letting Direct2D draw far off-surface.</summary>
@@ -180,6 +226,9 @@ public sealed partial class ChannelPlot : UserControl, IDisposable
     private readonly record struct Palette(
         Color Face, Color OffFace, Color Trace, Color OffTrace, Color ZeroLine, Color Label)
     {
+        /// <summary>The plot face at 80 % opacity, behind the live voltage.</summary>
+        public Color ValueBackground => Color.FromArgb(204, Face.R, Face.G, Face.B);
+
         private static readonly Palette Light = new(
             ParseHex(AppConfig.ChannelFaceColor),
             ParseHex(AppConfig.ChannelOffFaceColor),
@@ -219,6 +268,7 @@ public sealed partial class ChannelPlot : UserControl, IDisposable
         _disposed = true;
         ActualThemeChanged -= OnActualThemeChanged;
         _tickFormat.Dispose();
+        _valueFormat.Dispose();
         PlotCanvas.RemoveFromVisualTree();
     }
 }

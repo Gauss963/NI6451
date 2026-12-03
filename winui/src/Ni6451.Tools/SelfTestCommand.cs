@@ -28,6 +28,7 @@ internal static class SelfTestCommand
         TestMonitorStats();
         TestRollingBuffer();
         TestUnitConversion();
+        TestLiveValue();
 
         Console.WriteLine();
         Console.WriteLine($"{_passed} passed, {_failed} failed.");
@@ -375,6 +376,21 @@ internal static class SelfTestCommand
             Close(UnitConversion.GetNormalStress(1.0, FaultType.OneD, 0.10) * 2,
                   UnitConversion.GetNormalStress(1.0, FaultType.OneD, 0.05)));
         Check("units: LVDT displacement", Close(UnitConversion.GetLvdtDisplacement(2.0), 0.09954));
+    }
+
+    private static void TestLiveValue()
+    {
+        double[] samples = [1, 2, 3, 4];
+        Check("live value: mean of the newest samples", Close(LiveValue.TailMean(samples, 2), 3.5));
+        Check("live value: fewer samples than the span averages them all", Close(LiveValue.TailMean(samples, 10), 2.5));
+        Check("live value: no samples gives NaN", double.IsNaN(LiveValue.TailMean([], 5)));
+        Check("live value: span is 250 ms at the display rate", LiveValue.AverageSampleCount == 500);
+        Check("live value: format",
+            LiveValue.Format(1.23456) == "+1.235 V"
+            && LiveValue.Format(-0.0123) == "-0.012 V"
+            && LiveValue.Format(-10) == "-10.000 V");
+        Check("live value: rounds to zero without a minus sign",
+            LiveValue.Format(-0.0004) == "+0.000 V" && LiveValue.Format(0) == "+0.000 V");
     }
 
     private static bool Close(double a, double b, double relativeTolerance = 1e-9)
